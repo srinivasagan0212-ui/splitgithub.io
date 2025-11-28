@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Reverse Tax Split Calculator (GST + TCS)</title>
+<style>
+  body { font-family: system-ui, -apple-system, Roboto, "Segoe UI", Arial; background:#f6f8fa; padding:20px; }
+  .card { max-width:640px; margin:18px auto; background:white; border-radius:12px; box-shadow:0 6px 22px rgba(20,20,20,0.08); padding:18px; }
+  h1 { margin:0 0 10px; font-size:20px; }
+  label { display:block; margin:12px 0 6px; font-weight:600; }
+  input[type="number"] { width:100%; padding:10px; font-size:16px; border:1px solid #ddd; border-radius:8px; box-sizing:border-box }
+  .row { display:flex; gap:12px; }
+  .col { flex:1; }
+  .result { margin-top:12px; padding:12px; background:#fbfbfd; border-radius:8px; border:1px solid #eee; }
+  .line { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px dashed #efefef; }
+  .line:last-child { border-bottom:none; }
+  .small { font-size:13px; color:#666; }
+  .controls { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  button { background:#2563eb; color:white; border:none; padding:10px 14px; border-radius:8px; cursor:pointer; }
+  button.secondary { background:#eef2ff; color:#1f2937; }
+  .note { font-size:13px; color:#444; margin-top:10px; }
+  .adjust { color:#b91c1c; font-weight:700; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Reverse Tax Split — GST 5% + TCS 5%</h1>
+    <div class="small">Enter Grand Total (this is the final amount paid). The calculator splits it into Base, GST, Subtotal, TCS.</div>
+
+    <label for="grand">Grand Total (₹)</label>
+    <input id="grand" type="number" placeholder="Enter grand total, e.g. 11025" step="0.01">
+
+    <div class="controls">
+      <label style="display:flex;align-items:center;gap:8px;"><input id="exactMatch" type="checkbox"> Exact match (show adjustment row so displayed numbers sum exactly)</label>
+      <button id="calc">Calculate</button>
+      <button id="clear" class="secondary">Clear</button>
+    </div>
+
+    <div class="result" id="out" style="display:none;">
+      <div class="line"><div>Grand Total</div><div id="outGrand">₹0.00</div></div>
+      <div class="line"><div>Base Amount (calculated)</div><div id="outBase">₹0.00</div></div>
+      <div class="line"><div>GST (5%)</div><div id="outGst">₹0.00</div></div>
+      <div class="line"><div>Subtotal (Base + GST)</div><div id="outSub">₹0.00</div></div>
+      <div class="line"><div>TCS (5% on Subtotal)</div><div id="outTcs">₹0.00</div></div>
+      <div class="line"><div><strong>Displayed Total</strong></div><div id="outFinal"><strong>₹0.00</strong></div></div>
+
+      <div id="adjustRow" style="display:none; margin-top:10px;">
+        <div class="small">Note: due to rounding to 2 decimals, displayed values may differ slightly from the entered Grand Total.</div>
+        <div class="line" style="margin-top:6px;"><div class="adjust">Adjustment to match Grand Total</div><div id="outAdj" class="adjust">₹0.00</div></div>
+      </div>
+
+      <div class="note">
+        <strong>How it works:</strong> mathematically Grand Total = Base × 1.1025 (because GST 5% then TCS 5% on subtotal). Base = Grand / 1.1025. Values are shown rounded to 2 decimals. Use "Exact match" to add an adjustment so displayed numbers sum exactly to the Grand Total.
+      </div>
+    </div>
+  </div>
+
+<script>
+  function fmt(n) {
+    return "₹" + Number(n).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+  }
+
+  function calculate() {
+    const grand = parseFloat(document.getElementById('grand').value);
+    if (!grand || grand <= 0) { alert('Enter a valid Grand Total'); return; }
+
+    const exact = document.getElementById('exactMatch').checked;
+
+    // exact math (unrounded)
+    const base = grand / 1.1025;           // exact base
+    const gst = base * 0.05;               // exact gst
+    const subtotal = base + gst;           // exact subtotal
+    const tcs = subtotal * 0.05;           // exact tcs
+    const finalExact = subtotal + tcs;     // should equal grand (floating precision)
+
+    // rounded display
+    const baseR = Math.round(base * 100) / 100;
+    const gstR = Math.round(gst * 100) / 100;
+    const subR = Math.round(subtotal * 100) / 100;
+    const tcsR = Math.round(tcs * 100) / 100;
+    const finalR = Math.round((subR + tcsR) * 100) / 100;
+
+    document.getElementById('out').style.display = 'block';
+    document.getElementById('outGrand').innerText = fmt(grand);
+
+    // If exact checked, compute adjustment (difference between entered grand and displayed rounded sum)
+    const diff = Math.round((grand - finalR) * 100) / 100;
+
+    if (exact && Math.abs(diff) > 0) {
+      // show adjusted base = baseR + diff (so displayed subtotal+TCS + adjustment = grand)
+      const adjBase = Math.round((baseR + diff) * 100) / 100;
+      document.getElementById('outBase').innerText = fmt(adjBase);
+      // keep gst and tcs as rounded from original base to show tax rates separately
+      document.getElementById('outGst').innerText = fmt(gstR);
+      document.getElementById('outSub').innerText = fmt(subR);
+      document.getElementById('outTcs').innerText = fmt(tcsR);
+      document.getElementById('outFinal').innerText = fmt(finalR + diff);
+      document.getElementById('outAdj').innerText = fmt(diff);
+      document.getElementById('adjustRow').style.display = 'block';
+    } else {
+      // normal display (no adjustment)
+      document.getElementById('outBase').innerText = fmt(baseR);
+      document.getElementById('outGst').innerText = fmt(gstR);
+      document.getElementById('outSub').innerText = fmt(subR);
+      document.getElementById('outTcs').innerText = fmt(tcsR);
+      document.getElementById('outFinal').innerText = fmt(finalR);
+      document.getElementById('adjustRow').style.display = 'none';
+    }
+  }
+
+  document.getElementById('calc').addEventListener('click', calculate);
+  document.getElementById('clear').addEventListener('click', function(){
+    document.getElementById('grand').value = '';
+    document.getElementById('out').style.display = 'none';
+  });
+
+  // Enter key shortcut
+  document.getElementById('grand').addEventListener('keydown', function(e){
+    if (e.key === 'Enter') calculate();
+  });
+</script>
+</body>
+</html>
